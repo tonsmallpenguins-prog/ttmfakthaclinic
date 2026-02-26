@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ระบบบริการแพทย์แผนไทย รพช.</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body{font-family:Sarabun,sans-serif;background:#f1f8f6;margin:0;padding:20px}
+.container{max-width:1300px;margin:auto;background:#fff;padding:20px;border-radius:10px;box-shadow:0 5px 15px rgba(0,0,0,.1)}
+h2{text-align:center;color:#00695c}
+input,select,textarea{padding:8px;border-radius:6px;border:1px solid #ccc;margin:5px 0;width:100%}
+button{padding:8px 12px;border:none;border-radius:6px;font-weight:bold;cursor:pointer;margin:5px 0}
+.primary{background:#2e7d32;color:#fff}
+.danger{background:#c62828;color:#fff}
+.info{background:#0277bd;color:#fff}
+.hidden{display:none}
+.summary{background:#e0f2f1;padding:10px;border-radius:8px;margin-top:10px}
+canvas{margin-top:20px}
+table{width:100%;border-collapse:collapse;margin-top:15px}
+th,td{border:1px solid #ddd;padding:6px;text-align:center}
+th{background:#00796b;color:white}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<!-- LOGIN -->
+<div id="loginPage">
+<h2>เข้าสู่ระบบ รพช.</h2>
+<input type="text" id="username" placeholder="Username">
+<input type="password" id="password" placeholder="Password">
+<button class="primary" onclick="login()">เข้าสู่ระบบ</button>
+</div>
+
+<!-- MAIN SYSTEM -->
+<div id="mainPage" class="hidden">
+
+<h2>ระบบบริการแพทย์แผนไทย</h2>
+<button class="danger" onclick="logout()">ออกจากระบบ</button>
+
+<h3>บันทึกข้อมูลผู้ป่วย</h3>
+<form id="patientForm">
+<input type="text" id="hn" placeholder="HN">
+<input type="text" id="name" placeholder="ชื่อ-สกุล" required>
+<input type="date" id="date" required>
+<textarea id="diagnosis" placeholder="วินิจฉัย"></textarea>
+
+<select id="procedure">
+<option>นวดไทย</option>
+<option>ประคบสมุนไพร</option>
+<option>พอกเข่า</option>
+<option>อบสมุนไพร</option>
+<option>จ่ายยาสมุนไพร</option>
+</select>
+
+<select id="doctor">
+<option>พท.ดนัย ฟองแก้ว</option>
+<option>พท.อำพา อุ่นพา</option>
+<option>นางธนัชชา ชัยวัฒนพล</option>
+</select>
+
+<input type="number" id="fee" placeholder="ค่าบริการ" required>
+<button class="primary" type="submit">บันทึก</button>
+</form>
+
+<hr>
+
+<h3>Dashboard รายงาน</h3>
+<input type="month" id="monthFilter" onchange="renderAll()">
+<button class="info" onclick="exportCSV()">Export CSV</button>
+<button class="primary" onclick="window.print()">พิมพ์รายงาน</button>
+
+<div class="summary" id="summaryText"></div>
+
+<canvas id="doctorChart"></canvas>
+<canvas id="incomeChart"></canvas>
+
+<table>
+<thead>
+<tr>
+<th>HN</th>
+<th>ชื่อ</th>
+<th>วันที่</th>
+<th>หัตถการ</th>
+<th>แพทย์</th>
+<th>ค่าบริการ</th>
+</tr>
+</thead>
+<tbody id="dataTable"></tbody>
+</table>
+
+</div>
+</div>
+
+<script>
+const users=[{u:"admin",p:"1234"},{u:"staff",p:"1234"}];
+let records=JSON.parse(localStorage.getItem("patients"))||[];
+let doctorChart,incomeChart;
+
+function login(){
+const u=username.value,p=password.value;
+if(users.find(x=>x.u===u&&x.p===p)){
+loginPage.classList.add("hidden");
+mainPage.classList.remove("hidden");
+renderAll();
+}else alert("เข้าสู่ระบบไม่ถูกต้อง");
+}
+function logout(){location.reload()}
+
+patientForm.addEventListener("submit",e=>{
+e.preventDefault();
+records.push({
+hn:hn.value,
+name:name.value,
+date:date.value,
+diagnosis:diagnosis.value,
+procedure:procedure.value,
+doctor:doctor.value,
+fee:Number(fee.value)
+});
+localStorage.setItem("patients",JSON.stringify(records));
+patientForm.reset();
+renderAll();
+});
+
+function getFiltered(){
+const m=monthFilter.value;
+if(!m)return records;
+return records.filter(r=>r.date.startsWith(m));
+}
+
+function renderAll(){
+const data=getFiltered();
+renderTable(data);
+renderSummary(data);
+renderCharts(data);
+}
+
+function renderTable(data){
+dataTable.innerHTML="";
+data.forEach(r=>{
+dataTable.innerHTML+=`<tr>
+<td>${r.hn}</td>
+<td>${r.name}</td>
+<td>${r.date}</td>
+<td>${r.procedure}</td>
+<td>${r.doctor}</td>
+<td>${r.fee.toLocaleString()}</td>
+</tr>`;
+});
+}
+
+function renderSummary(data){
+let total=data.reduce((a,b)=>a+b.fee,0);
+summaryText.innerHTML=`จำนวนผู้ป่วย: ${data.length} ราย | รายได้รวม: ${total.toLocaleString()} บาท`;
+}
+
+function renderCharts(data){
+const doctors=["พท.ดนัย ฟองแก้ว","พท.อำพา อุ่นพา","นางธนัชชา ชัยวัฒนพล"];
+const counts=doctors.map(d=>data.filter(r=>r.doctor===d).length);
+const income=doctors.map(d=>data.filter(r=>r.doctor===d).reduce((a,b)=>a+b.fee,0));
+
+if(doctorChart)doctorChart.destroy();
+if(incomeChart)incomeChart.destroy();
+
+doctorChart=new Chart(doctorChart=document.getElementById("doctorChart"),{
+type:"bar",
+data:{labels:doctors,datasets:[{label:"จำนวนผู้ป่วย",data:counts}]}
+});
+
+incomeChart=new Chart(incomeChart=document.getElementById("incomeChart"),{
+type:"bar",
+data:{labels:doctors,datasets:[{label:"รายได้ (บาท)",data:income}]}
+});
+}
+
+function exportCSV(){
+let csv="HN,ชื่อ,วันที่,หัตถการ,แพทย์,ค่าบริการ\n";
+records.forEach(r=>{
+csv+=`${r.hn},${r.name},${r.date},${r.procedure},${r.doctor},${r.fee}\n`;
+});
+const blob=new Blob([csv],{type:"text/csv"});
+const url=URL.createObjectURL(blob);
+const a=document.createElement("a");
+a.href=url;a.download="report.csv";a.click();
+}
+</script>
+
+</body>
+</html>
